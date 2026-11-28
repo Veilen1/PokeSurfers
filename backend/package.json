@@ -10,6 +10,7 @@
     "start": "node dist/server.js",
     "migrate": "node-pg-migrate up --migrations-dir migrations",
     "migrate:rollback": "node-pg-migrate down --migrations-dir migrations",
+    "clear:leaderboard": "node scripts/clear-leaderboard.mjs",
     "test": "vitest run",
     "pretest": "npm --prefix ../shared run build"
   },

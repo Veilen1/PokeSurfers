@@ -11,6 +11,7 @@ import {
 import type { Creature } from '@trailkin/shared'
 import {
   MOUNT_TOLERANCE,
+  HOVERBOARD_DURATION_SECONDS,
   PLAYER_Z,
   POINTS_PER_METER,
   clearsBarrier,
@@ -58,7 +59,7 @@ interface GameState extends PlayerState {
   magnetRemaining: number
   doubleRemaining: number
   sneakersRemaining: number
-  hoverboardCharges: number
+  hoverboardRemaining: number
   invulnerableRemaining: number
   pickupKind: PowerupKind | null
   pickupRemaining: number
@@ -73,7 +74,7 @@ const POWERUP_LABELS: Record<PowerupKind, string> = {
   magnet: 'POKÉ BALL - MAGNET',
   double: 'GREAT BALL - ×2 SCORE',
   sneakers: 'ULTRA BALL - SUPER SNEAKERS',
-  hoverboard: 'MASTER BALL - HOVERBOARD',
+  hoverboard: 'MASTER BALL - HOVERBOARD 30S',
 }
 
 const POWERUP_BALL_ICONS: Record<PowerupKind, string> = {
@@ -94,7 +95,7 @@ const initialGame = (): GameState => ({
   magnetRemaining: 0,
   doubleRemaining: 0,
   sneakersRemaining: 0,
-  hoverboardCharges: 0,
+  hoverboardRemaining: 0,
   invulnerableRemaining: 0,
   pickupKind: null,
   pickupRemaining: 0,
@@ -122,7 +123,7 @@ function applyPowerup(game: GameState, powerup: PowerupKind): void {
   if (powerup === 'magnet') game.magnetRemaining = 8
   else if (powerup === 'double') game.doubleRemaining = 10
   else if (powerup === 'sneakers') game.sneakersRemaining = 10
-  else game.hoverboardCharges = 1
+  else game.hoverboardRemaining = HOVERBOARD_DURATION_SECONDS
 }
 
 /** A lane is busy while a long train is still approaching or under the runner. */
@@ -165,7 +166,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
   const [magnetTime, setMagnetTime] = useState(0)
   const [doubleTime, setDoubleTime] = useState(0)
   const [sneakerTime, setSneakerTime] = useState(0)
-  const [boardCharge, setBoardCharge] = useState(0)
+  const [boardTime, setBoardTime] = useState(0)
   const [cityBanner, setCityBanner] = useState<{ id: string; name: string; landmark: string } | null>(null)
   const [powerupNotice, setPowerupNotice] = useState<PowerupKind | null>(null)
   const [noticeSeq, setNoticeSeq] = useState(0)
@@ -211,7 +212,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
     let updateMotionPreference: ((event: MediaQueryListEvent) => void) | undefined
 
     const consumeHoverboard = (game: GameState) => {
-      game.hoverboardCharges = 0
+      game.hoverboardRemaining = 0
       game.invulnerableRemaining = 2
       sceneRef.current?.burst('powerup', laneX(game.lane), game.y, PLAYER_Z)
       sceneRef.current?.shake(0.55)
@@ -236,7 +237,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
       setMagnetTime(game.magnetRemaining)
       setDoubleTime(game.doubleRemaining)
       setSneakerTime(game.sneakersRemaining)
-      setBoardCharge(game.hoverboardCharges)
+      setBoardTime(game.hoverboardRemaining)
       onRunEndRef.current({
         score: finalScore,
         durationMs: Math.max(1_000, Math.floor(game.elapsed * 1_000)),
@@ -261,6 +262,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
         game.magnetRemaining = Math.max(0, game.magnetRemaining - delta)
         game.doubleRemaining = Math.max(0, game.doubleRemaining - delta)
         game.sneakersRemaining = Math.max(0, game.sneakersRemaining - delta)
+        game.hoverboardRemaining = Math.max(0, game.hoverboardRemaining - delta)
         game.invulnerableRemaining = Math.max(0, game.invulnerableRemaining - delta)
         game.pickupRemaining = Math.max(0, game.pickupRemaining - delta)
 
@@ -329,7 +331,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
                   game.y = object.height
                   game.velocityY = 6
                   game.grounded = false
-                } else if (game.hoverboardCharges > 0) {
+                } else if (game.hoverboardRemaining > 0) {
                   consumeHoverboard(game)
                   game.y = object.height
                   game.velocityY = 6
@@ -349,7 +351,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
           object.resolved = true
           const hit = object.kind === 'barrier' ? !clearsBarrier(game) : !passesBranch(game)
           if (!hit || game.invulnerableRemaining > 0) continue
-          if (game.hoverboardCharges > 0) {
+          if (game.hoverboardRemaining > 0) {
             consumeHoverboard(game)
             continue
           }
@@ -367,8 +369,8 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
           const wasGrounded = game.grounded
           const fallSpeed = game.velocityY
           if (stepPlayerFrame(game, delta, platforms).wallHit) {
-            if (game.hoverboardCharges > 0 || game.invulnerableRemaining > 0) {
-              if (game.hoverboardCharges > 0) {
+            if (game.hoverboardRemaining > 0 || game.invulnerableRemaining > 0) {
+              if (game.hoverboardRemaining > 0) {
                 consumeHoverboard(game)
               }
               game.y = platformTopAt(platforms, game.lane, PLAYER_Z)
@@ -395,7 +397,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
             setMagnetTime(game.magnetRemaining)
             setDoubleTime(game.doubleRemaining)
             setSneakerTime(game.sneakersRemaining)
-            setBoardCharge(game.hoverboardCharges)
+            setBoardTime(game.hoverboardRemaining)
             const nextCity = cityAtScore(game.score)
             if (nextCity.id !== cityRef.current) {
               cityRef.current = nextCity.id
@@ -427,7 +429,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
             magnet: game.magnetRemaining > 0,
             double: game.doubleRemaining > 0,
             sneakers: game.sneakersRemaining > 0,
-            hoverboard: game.hoverboardCharges > 0,
+            hoverboard: game.hoverboardRemaining > 0,
           },
           cityId: cityAtScore(game.score).id,
           pickup: game.pickupRemaining > 0 && game.pickupKind
@@ -525,7 +527,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
     setMagnetTime(0)
     setDoubleTime(0)
     setSneakerTime(0)
-    setBoardCharge(0)
+    setBoardTime(0)
     setPowerupNotice(null)
     const openingCity = cityAtScore(0)
     cityRef.current = openingCity.id
@@ -599,7 +601,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
   }
 
   const displayMultiplier = multiplier * (doubleTime > 0 ? 2 : 1)
-  const hasPowerup = magnetTime > 0 || doubleTime > 0 || sneakerTime > 0 || boardCharge > 0
+  const hasPowerup = magnetTime > 0 || doubleTime > 0 || sneakerTime > 0 || boardTime > 0
   const ballIcon = (kind: PowerupKind) => `${import.meta.env.BASE_URL}game/ui/${POWERUP_BALL_ICONS[kind]}.png`
   const soundIsOff = muted || volume === 0
   const soundLabel = muted ? 'Unmute game sounds' : volume === 0 ? 'Restore game volume' : 'Mute game sounds'
@@ -636,7 +638,7 @@ export default function GameCanvas({ creature, formId, formName, onRunEnd }: Gam
             {magnetTime > 0 && <span className="powerup-pill powerup-magnet"><img className="powerup-ball-icon" src={ballIcon('magnet')} alt="" /><PixelText text={`POKÉ BALL ${Math.ceil(magnetTime)}S`} /></span>}
             {doubleTime > 0 && <span className="powerup-pill powerup-double"><img className="powerup-ball-icon" src={ballIcon('double')} alt="" /><PixelText text={`GREAT BALL ${Math.ceil(doubleTime)}S`} /></span>}
             {sneakerTime > 0 && <span className="powerup-pill powerup-sneakers"><img className="powerup-ball-icon" src={ballIcon('sneakers')} alt="" /><PixelText text={`ULTRA BALL ${Math.ceil(sneakerTime)}S`} /></span>}
-            {boardCharge > 0 && <span className="powerup-pill powerup-hoverboard"><img className="powerup-ball-icon" src={ballIcon('hoverboard')} alt="" /><PixelText text={`MASTER BALL ${boardCharge}`} /></span>}
+            {boardTime > 0 && <span className="powerup-pill powerup-hoverboard"><img className="powerup-ball-icon" src={ballIcon('hoverboard')} alt="" /><PixelText text={`MASTER BALL ${Math.ceil(boardTime)}S`} /></span>}
           </div>
         )}
         {status === 'running' && cityBanner && (

@@ -67,7 +67,7 @@ describe('runner wave patterns', () => {
           const farthestHazard = Math.min(...hazards.map((hazard) => hazard.z))
           expect(plan.depth).toBeCloseTo(Math.max(0, WAVE_FRONT_Z - farthestHazard), 5)
         }
-        expect(plan.delay).toBeGreaterThanOrEqual(0.72)
+        expect(plan.delay).toBeGreaterThanOrEqual(0.4)
       }
     }
   })
@@ -158,8 +158,10 @@ describe('runner wave patterns', () => {
     const at2500 = averageHazards(2500)
     const at3000 = averageHazards(3000)
     const at4000 = averageHazards(4000)
+    const at10000 = averageHazards(10000)
     expect(at2500).toBeGreaterThan(at1000 * 1.2)
-    expect(Math.abs(at3000 - at4000)).toBeLessThan(0.25)
+    expect(at4000).toBeGreaterThan(at3000)
+    expect(at10000).toBeGreaterThan(at4000)
   })
 
   it('gives the overload pattern a one-lane safe path with enough room', () => {
@@ -202,10 +204,19 @@ describe('runner wave patterns', () => {
     expect(found).toBeGreaterThan(0)
   })
 
-  it('keeps the velocity-only late game stable in obstacle count', () => {
-    // From 3,000 m the weights are fixed; only speedAt keeps growing.
+  it('keeps accelerating and tightening after 3,000 m', () => {
     expect(speedAt(3000)).toBeLessThan(speedAt(4000))
-    expect(speedAt(4000)).toBe(38)
-    expect(speedAt(10_000)).toBe(38)
+    expect(speedAt(10_000)).toBeGreaterThan(speedAt(4000))
+    expect(speedAt(100_000)).toBeGreaterThan(speedAt(10_000))
+
+    const averageDelay = (distance: number): number => {
+      let total = 0
+      const seeds = 300
+      for (let seed = 1; seed <= seeds; seed += 1) {
+        total += planAt(distance, seed * 3571).delay
+      }
+      return total / seeds
+    }
+    expect(averageDelay(12_000)).toBeLessThan(averageDelay(3_000) * 0.9)
   })
 })

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   BRANCH_CLEAR_HEIGHT,
+  EARLY_SPEED_CAP,
   GRAVITY,
+  HOVERBOARD_DURATION_SECONDS,
   JUMP_VELOCITY,
   MAX_MULTIPLIER,
   METERS_PER_MULTIPLIER,
   MOUNT_TOLERANCE,
   PLATFORM_HEIGHT,
-  SPEED_CAP,
   SPEED_START,
   TALL_PLATFORM_HEIGHT,
   clearsBarrier,
@@ -102,12 +103,20 @@ describe('runner physics', () => {
 
   it('scales speed and the score multiplier with distance', () => {
     expect(speedAt(0)).toBe(SPEED_START)
-    expect(speedAt(50_000)).toBe(SPEED_CAP)
+    expect(speedAt(2_000)).toBe(EARLY_SPEED_CAP)
+    expect(speedAt(3_000)).toBeGreaterThan(speedAt(2_000))
+    expect(speedAt(4_000)).toBeGreaterThan(speedAt(3_000))
+    expect(speedAt(10_000)).toBeGreaterThan(speedAt(4_000))
+    expect(speedAt(100_000)).toBeGreaterThan(speedAt(10_000))
     expect(multiplierAt(0)).toBe(1)
     expect(multiplierAt(METERS_PER_MULTIPLIER - 1)).toBe(1)
     expect(multiplierAt(METERS_PER_MULTIPLIER)).toBe(2)
     expect(multiplierAt(METERS_PER_MULTIPLIER * 3)).toBe(4)
     expect(multiplierAt(1_000_000)).toBe(MAX_MULTIPLIER)
+  })
+
+  it('keeps the hoverboard at 30 seconds', () => {
+    expect(HOVERBOARD_DURATION_SECONDS).toBe(30)
   })
 
   it('boosts the jump when super sneakers are active', () => {

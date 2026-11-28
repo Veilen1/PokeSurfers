@@ -6,6 +6,56 @@
     radial-gradient(ellipse at 82% 4%, rgba(52, 164, 183, .12), transparent 34rem),
     radial-gradient(ellipse at 9% 31%, rgba(81, 102, 188, .08), transparent 33rem);
 }
+.release-banner {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 8px 54px;
+  border-bottom: 1px solid rgba(139, 240, 217, .32);
+  background: linear-gradient(90deg, #082b2d, #0d4a46 55%, #082b2d);
+  color: #E8FFFB;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: center;
+}
+.release-version {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid rgba(139, 240, 217, .55);
+  border-radius: 999px;
+  background: rgba(139, 240, 217, .12);
+  color: #A9FFF2;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .06em;
+}
+.release-message strong { color: #FFFFFF; }
+.release-close {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  transform: translateY(-50%);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #B9D9D5;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.release-close:hover, .release-close:focus-visible {
+  border-color: rgba(255, 255, 255, .2);
+  background: rgba(255, 255, 255, .1);
+  color: #FFFFFF;
+  outline: none;
+}
 .app-header {
   position: sticky;
   top: 0;
@@ -689,6 +739,7 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
   .header-toolbar, .primary-nav .fui-TabList, .page-main { width: calc(100% - 24px); }
   .page-main { padding-top: 14px; }
   .app-shell { padding-bottom: max(32px, env(safe-area-inset-bottom)); }
+  .release-banner { justify-content: flex-start; gap: 8px; padding: 8px 42px 8px 14px; text-align: left; }
   .content-page { padding-bottom: 18px; }
 
   /* The trail comes first: hero, stats and banners no longer push the canvas
@@ -717,6 +768,7 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
   .header-toolbar { min-height: 52px; }
   .primary-nav { top: calc(52px + env(safe-area-inset-top)); }
   .header-toolbar, .primary-nav .fui-TabList, .page-main { width: calc(100% - 20px); }
+  .release-banner { flex-wrap: wrap; font-size: 11px; }
 
   .wordmark { gap: 6px; }
   .wordmark > span:last-child { font-size: 10px; }

@@ -8,13 +8,16 @@ export const GRAVITY = 34
 export const JUMP_VELOCITY = 14.8
 export const FAST_FALL_VELOCITY = 22
 export const SPEED_START = 11
-export const SPEED_CAP = 38
 export const SPEED_PER_METER = 0.018
 /** The early curve tops out at 30 m/s around 1,056 m. */
 export const EARLY_SPEED_CAP = 30
-/** From here, the second, slower speed ramp begins. */
+/** From here the late logarithmic ramp begins. */
 export const LATE_SPEED_START_DISTANCE = 2_000
-export const LATE_SPEED_PER_METER = 0.004
+/** Every doubling of the late distance adds this many m/s. */
+export const LATE_SPEED_LOG_SCALE = 6
+export const LATE_SPEED_LOG_DISTANCE = 1_000
+/** Master Ball hoverboard lifetime. */
+export const HOVERBOARD_DURATION_SECONDS = 30
 export const MAX_MULTIPLIER = 10
 export const METERS_PER_MULTIPLIER = 200
 export const POINTS_PER_METER = 8
@@ -179,9 +182,9 @@ export function speedAt(distance: number): number {
   if (distance <= LATE_SPEED_START_DISTANCE) {
     return Math.min(SPEED_START + distance * SPEED_PER_METER, EARLY_SPEED_CAP)
   }
-  return Math.min(
-    EARLY_SPEED_CAP + (distance - LATE_SPEED_START_DISTANCE) * LATE_SPEED_PER_METER,
-    SPEED_CAP,
+  // Logarithmic growth never stops, but each extra m/s costs more distance.
+  return EARLY_SPEED_CAP + LATE_SPEED_LOG_SCALE * Math.log2(
+    1 + (distance - LATE_SPEED_START_DISTANCE) / LATE_SPEED_LOG_DISTANCE,
   )
 }
 

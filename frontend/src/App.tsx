@@ -42,7 +42,10 @@ import { createGuestClient } from './guest/guestClient'
 import type { Credentials, Creature, LeaderboardEntry, PlayerProfile, RunResult } from '@trailkin/shared'
 import GameCanvas from './GameCanvas'
 import { drawSpriteFrame, loadCreatureSprite, spriteFrame, type CreatureSprite } from './creatureSprites'
+import { APP_VERSION } from './version'
 import './App.css'
+
+const RELEASE_BANNER_KEY = `pokesurfers.release-banner.${APP_VERSION}`
 
 type Profile = PlayerProfile
 type Leader = LeaderboardEntry
@@ -312,6 +315,21 @@ function App() {
   const [notice, setNotice] = useState('')
   const [busyKey, setBusyKey] = useState('')
   const [lastRun, setLastRun] = useState<RunReport | null>(null)
+  const [showReleaseBanner, setShowReleaseBanner] = useState(() => {
+    try {
+      return window.localStorage.getItem(RELEASE_BANNER_KEY) !== '1'
+    } catch {
+      return true
+    }
+  })
+  const dismissReleaseBanner = () => {
+    setShowReleaseBanner(false)
+    try {
+      window.localStorage.setItem(RELEASE_BANNER_KEY, '1')
+    } catch {
+      // Private browsing can reject storage; the banner still closes for this session.
+    }
+  }
   const goTo = useCallback((nextRoute: Route) => {
     setNotice('')
     navigate(nextRoute)
@@ -489,6 +507,15 @@ function App() {
   return (
     <FluentProvider theme={theme}>
       <div className="app-shell">
+        {showReleaseBanner && (
+          <aside className="release-banner" role="status" aria-label="Nota de versión">
+            <span className="release-version">v{APP_VERSION}</span>
+            <span className="release-message">
+              <strong>La dificultad ha sido cambiada.</strong> La velocidad y los patrones ahora siguen escalando después de los 3.000 m.
+            </span>
+            <button type="button" className="release-close" onClick={dismissReleaseBanner} aria-label="Cerrar aviso de versión">×</button>
+          </aside>
+        )}
         <header className="app-header">
           <Toolbar className="header-toolbar" aria-label="PokeSurfers">
             <button type="button" className="wordmark" onClick={() => goTo('/')} aria-label="PokeSurfers home">
@@ -654,7 +681,7 @@ function GamePage({
               <Text className="eyebrow">HOW TO PLAY</Text>
               <p><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> change lanes</p>
               <p><kbd>Space</kbd> / <kbd>↑</kbd> jump · <kbd>↓</kbd> slide</p>
-              <p className="muted-copy">Swipe or use the on-screen buttons. Jump onto long platforms or over logs, slide under vines, and grab every coin. Floating orbs grant the coin magnet, ×2 score, super sneakers, or a hoverboard that saves you from one crash. Tall stone towers can only be reached with Super Sneakers or by jumping from a lower platform.</p>
+              <p className="muted-copy">Swipe or use the on-screen buttons. Jump onto long platforms or over logs, slide under vines, and grab every coin. Floating orbs grant the coin magnet, ×2 score, super sneakers, or a 30-second hoverboard that saves you from one crash. Tall stone towers can only be reached with Super Sneakers or by jumping from a lower platform.</p>
             </Card>
           </aside>
         </div>

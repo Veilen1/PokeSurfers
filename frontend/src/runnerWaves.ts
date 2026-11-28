@@ -65,6 +65,9 @@ const EARLY_DELAY = 1.8
 const LATE_DELAY = 0.72
 const DELAY_REDUCTION = 1.05
 const DELAY_JITTER = 0.25
+const LATE_DENSITY_START = 3_000
+const LATE_DENSITY_RAMP = 4_000
+const LATE_DENSITY_REDUCTION = 0.4
 
 type WeightTable = Record<WavePattern, number>
 
@@ -286,7 +289,8 @@ function planOverload(lanes: readonly number[], random: Random): Omit<WavePlan, 
 
 function weightsFor(distance: number): WeightTable {
   const late = distance >= 2_000 ? Math.min(1, (distance - 2_000) / 1_000) : 0
-  const overloadWeight = distance >= 2_000 ? 10 + late * 20 : 0
+  const lateOverload = distance >= 3_000 ? Math.min(15, ((distance - 3_000) / 1_000) * 5) : 0
+  const overloadWeight = distance >= 2_000 ? 10 + late * 20 + lateOverload : 0
 
   if (distance < 400) {
     return {
@@ -437,7 +441,12 @@ function buildPattern(
 
 function baseDelay(distance: number, random: Random): number {
   const difficulty = difficultyAt(distance)
-  return Math.max(LATE_DELAY, EARLY_DELAY - difficulty * DELAY_REDUCTION) + random() * DELAY_JITTER
+  const base = Math.max(LATE_DELAY, EARLY_DELAY - difficulty * DELAY_REDUCTION) + random() * DELAY_JITTER
+  if (distance <= LATE_DENSITY_START) return base
+  // After 3,000 m the patterns keep getting closer, but the minimum wave gap
+  // below still protects the reaction distance.
+  const late = Math.min(1, (distance - LATE_DENSITY_START) / LATE_DENSITY_RAMP)
+  return base * (1 - late * LATE_DENSITY_REDUCTION)
 }
 
 /**
