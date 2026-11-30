@@ -27,11 +27,24 @@ export class ApiRequestError extends Error {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body !== undefined) headers.set('Content-Type', 'application/json')
-  const response = await fetch(`${apiBaseUrl}${path}`, {
-    ...init,
-    headers,
-    credentials: 'include',
-  })
+  const controller = new AbortController()
+  const timer = globalThis.setTimeout(() => controller.abort(), 15_000)
+  let response: Response
+  try {
+    response = await fetch(`${apiBaseUrl}${path}`, {
+      ...init,
+      headers,
+      credentials: 'include',
+      signal: controller.signal,
+    })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiRequestError('The server took too long to respond', 408)
+    }
+    throw error
+  } finally {
+    globalThis.clearTimeout(timer)
+  }
   const payload: unknown = await response.json().catch(() => undefined)
   if (!response.ok) {
     const error = payload as ErrorResponse | undefined

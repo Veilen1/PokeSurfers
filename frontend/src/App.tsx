@@ -40,10 +40,11 @@ import { api, liveClient, setApiClient } from './api'
 import { ApiRequestError, apiBaseUrl } from './api/client'
 import { detectBackend } from './api/detect'
 import { createGuestClient } from './guest/guestClient'
-import type { Credentials, Creature, LeaderboardEntry, PlayerProfile, RunResult } from '@trailkin/shared'
+import type { Credentials, Creature, LeaderboardEntry, PlayerProfile, RunResult, SubmitRunRequest } from '@trailkin/shared'
 import GameCanvas from './GameCanvas'
 import { drawSpriteFrame, loadCreatureSprite, spriteFrame, type CreatureSprite } from './creatureSprites'
 import { APP_VERSION } from './version'
+import { queuePendingRun, readPendingRuns, writePendingRuns } from './pendingRuns'
 import './App.css'
 
 const RELEASE_BANNER_KEY = `pokesurfers.release-banner.${APP_VERSION}`
@@ -316,6 +317,7 @@ function App() {
   const [notice, setNotice] = useState('')
   const [busyKey, setBusyKey] = useState('')
   const [lastRun, setLastRun] = useState<RunReport | null>(null)
+  const syncingPendingRuns = useRef(false)
   const [showReleaseBanner, setShowReleaseBanner] = useState(() => {
     try {
       return window.localStorage.getItem(RELEASE_BANNER_KEY) !== '1'
@@ -406,6 +408,42 @@ function App() {
     return () => window.clearInterval(timer)
   }, [connection])
 
+  // Runs saved locally during a gateway/session outage are replayed once the
+  // account is available. The queue is per profile, so switching accounts
+  // cannot mix progress.
+  useEffect(() => {
+    if (connection !== 'online' || !profile || syncingPendingRuns.current) return
+    const pending = readPendingRuns(profile.id)
+    if (pending.length === 0) return
+    syncingPendingRuns.current = true
+    void (async () => {
+      const remaining: SubmitRunRequest[] = []
+      let latestProfile = profile
+      let synced = 0
+      for (const run of pending) {
+        try {
+          const saved = await api.submitRun(run)
+          latestProfile = saved.profile
+          setLastRun(saved.run)
+          synced += 1
+        } catch (error) {
+          const status = error instanceof ApiRequestError ? error.status : 0
+          // A validation failure will never succeed; keep gateway/session
+          // failures for the next visit.
+          if (status !== 400) remaining.push(run)
+        }
+      }
+      writePendingRuns(profile.id, remaining)
+      setProfile(latestProfile)
+      if (synced > 0) {
+        setNotice(remaining.length > 0
+          ? `Synced ${synced} pending run(s); ${remaining.length} still waiting.`
+          : `Synced ${synced} pending run(s).`)
+      }
+      syncingPendingRuns.current = false
+    })()
+  }, [connection, profile])
+
   const selectedCreature = useMemo(() => {
     if (creatures.length === 0) return undefined
     return creatures.find((creature) => creature.id === profile?.selectedCreatureId)
@@ -490,11 +528,12 @@ function App() {
 
   const handleRunEnd = async (result: { score: number; durationMs: number; collectedCoins: number }) => {
     if (!profile) return
+    const creatureId = creatures.find((creature) => creature.id === profile.selectedCreatureId)?.id
+      ?? creatures.find((creature) => profile.unlockedCreatureIds.includes(creature.id))?.id
+      ?? profile.selectedCreatureId
+    const run: SubmitRunRequest = { ...result, creatureId }
     try {
-      const creatureId = creatures.find((creature) => creature.id === profile.selectedCreatureId)?.id
-        ?? creatures.find((creature) => profile.unlockedCreatureIds.includes(creature.id))?.id
-        ?? profile.selectedCreatureId
-      const submit = () => api.submitRun({ ...result, creatureId })
+      const submit = () => api.submitRun(run)
       const submitWithRetry = async () => {
         const gatewayDelays = [400, 1_000, 2_500, 5_000]
         for (let attempt = 0; ; attempt += 1) {
@@ -523,7 +562,13 @@ function App() {
       setProfile(saved.profile)
       setNotice(`Trail saved · +${saved.run.coinsEarned} coins · +${saved.run.xpEarned} XP`)
     } catch (caught) {
-      setNotice(caught instanceof Error ? caught.message : 'Could not save your run.')
+      const status = caught instanceof ApiRequestError ? caught.status : 0
+      if (status === 0 || status === 401 || status === 408 || status === 502 || status === 503 || status === 504) {
+        queuePendingRun(profile.id, run)
+        setNotice('Run saved locally. It will sync when the server is available.')
+      } else {
+        setNotice(caught instanceof Error ? caught.message : 'Could not save your run.')
+      }
     }
   }
 
