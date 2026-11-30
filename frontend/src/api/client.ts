@@ -14,7 +14,7 @@ import type { ApiClient } from './types'
 
 export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '')
 
-class ApiRequestError extends Error {
+export class ApiRequestError extends Error {
   readonly status: number
 
   constructor(message: string, status: number) {

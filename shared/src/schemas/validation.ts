@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_RUN_COINS, MAX_RUN_DURATION_MS, MAX_RUN_SCORE } from '../mechanics.js'
 
 export const credentialsSchema = z.object({
   username: z.string().trim().min(3).max(20).regex(/^[a-zA-Z0-9_]+$/),
@@ -15,9 +16,9 @@ export const purchaseSchema = z.object({
 }).strict()
 
 export const submitRunSchema = z.object({
-  score: z.number().int().safe().min(0).max(10_000_000),
-  durationMs: z.number().int().safe().min(1_000).max(3_600_000),
-  collectedCoins: z.number().int().safe().min(0).max(10_000),
+  score: z.number().int().safe().min(0).max(MAX_RUN_SCORE),
+  durationMs: z.number().int().safe().min(1_000).max(MAX_RUN_DURATION_MS),
+  collectedCoins: z.number().int().safe().min(0).max(MAX_RUN_COINS),
   creatureId: z.string().min(1).max(40),
 }).strict()
 

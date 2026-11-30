@@ -1,5 +1,19 @@
 export type RunnerAction = 'run' | 'jump' | 'slide'
 
+import { MAX_MULTIPLIER } from '@trailkin/shared'
+
+export {
+  EARLY_SPEED_CAP,
+  LATE_SPEED_LOG_DISTANCE,
+  LATE_SPEED_LOG_SCALE,
+  LATE_SPEED_START_DISTANCE,
+  MAX_MULTIPLIER,
+  POINTS_PER_METER,
+  SPEED_PER_METER,
+  SPEED_START,
+  speedAt,
+} from '@trailkin/shared'
+
 export const PLAYER_Z = 2.3
 export const PLAYER_HEIGHT = 2.4
 export const PLATFORM_HEIGHT = 1.25
@@ -7,20 +21,9 @@ export const SLIDE_DURATION_SECONDS = 0.62
 export const GRAVITY = 34
 export const JUMP_VELOCITY = 14.8
 export const FAST_FALL_VELOCITY = 22
-export const SPEED_START = 11
-export const SPEED_PER_METER = 0.018
-/** The early curve tops out at 30 m/s around 1,056 m. */
-export const EARLY_SPEED_CAP = 30
-/** From here the late logarithmic ramp begins. */
-export const LATE_SPEED_START_DISTANCE = 2_000
-/** Every doubling of the late distance adds this many m/s. */
-export const LATE_SPEED_LOG_SCALE = 6
-export const LATE_SPEED_LOG_DISTANCE = 1_000
 /** Master Ball hoverboard lifetime. */
 export const HOVERBOARD_DURATION_SECONDS = 30
-export const MAX_MULTIPLIER = 10
 export const METERS_PER_MULTIPLIER = 200
-export const POINTS_PER_METER = 8
 export const MOUNT_TOLERANCE = 0.55
 /** Just high enough that a ground jump cannot mount it, but a jump from the low platform can. */
 export const TALL_PLATFORM_HEIGHT = 3.9
@@ -178,17 +181,6 @@ export function coinInReach(state: PlayerState, coinY: number): boolean {
   return Math.abs(state.y + 1 - coinY) <= 1.1
 }
 
-export function speedAt(distance: number): number {
-  if (distance <= LATE_SPEED_START_DISTANCE) {
-    return Math.min(SPEED_START + distance * SPEED_PER_METER, EARLY_SPEED_CAP)
-  }
-  // Logarithmic growth never stops, but each extra m/s costs more distance.
-  return EARLY_SPEED_CAP + LATE_SPEED_LOG_SCALE * Math.log2(
-    1 + (distance - LATE_SPEED_START_DISTANCE) / LATE_SPEED_LOG_DISTANCE,
-  )
-}
-
-/** Subway-style score multiplier: it climbs every few hundred metres. */
 export function multiplierAt(distance: number): number {
   return Math.min(1 + Math.floor(distance / METERS_PER_MULTIPLIER), MAX_MULTIPLIER)
 }

@@ -37,6 +37,7 @@ import {
   TrophyRegular,
 } from '@fluentui/react-icons'
 import { api, liveClient, setApiClient } from './api'
+import { ApiRequestError } from './api/client'
 import { detectBackend } from './api/detect'
 import { createGuestClient } from './guest/guestClient'
 import type { Credentials, Creature, LeaderboardEntry, PlayerProfile, RunResult } from '@trailkin/shared'
@@ -483,7 +484,15 @@ function App() {
       const creatureId = creatures.find((creature) => creature.id === profile.selectedCreatureId)?.id
         ?? creatures.find((creature) => profile.unlockedCreatureIds.includes(creature.id))?.id
         ?? profile.selectedCreatureId
-      const saved = await api.submitRun({ ...result, creatureId })
+      const submit = () => api.submitRun({ ...result, creatureId })
+      const saved = await submit().catch(async (error) => {
+        // A session cookie created by the login response can take a moment to
+        // be visible to the next request. A 401 means the server did not store
+        // the run, so retrying once is safe and cannot duplicate rewards.
+        if (!(error instanceof ApiRequestError) || error.status !== 401) throw error
+        await new Promise((resolve) => window.setTimeout(resolve, 350))
+        return submit()
+      })
       setLastRun(saved.run)
       setProfile(saved.profile)
       setNotice(`Trail saved · +${saved.run.coinsEarned} coins · +${saved.run.xpEarned} XP`)
