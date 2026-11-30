@@ -420,11 +420,6 @@
 .notice-card { display: flex; align-items: center; gap: 10px; margin: 0 0 15px; padding: 10px 13px; border: 1px solid rgba(83, 216, 207, .25); background: rgba(83, 216, 207, .06); }
 .notice-card > svg { color: #78E4D9; }
 .notice-card > span { flex: 1; color: #DCECF8; font-size: 12px; }
-.guest-banner { display: flex; align-items: center; gap: 10px; margin: 0 0 15px; padding: 10px 13px; border: 1px solid rgba(255, 213, 140, .28); border-radius: 8px; background: rgba(255, 213, 140, .07); }
-.guest-banner > svg { flex: none; color: #FFD58C; }
-.guest-banner > div { display: flex; flex-direction: column; gap: 1px; }
-.guest-banner .muted-copy { font-size: 12px; }
-.guest-ball { width: 22px; height: 22px; flex: none; image-rendering: pixelated; }
 .nav-icon { width: 18px; height: 18px; display: block; image-rendering: pixelated; }
 .page-icon { width: 52px; height: 52px; flex: none; image-rendering: pixelated; filter: drop-shadow(0 5px 10px rgba(2, 8, 24, .35)); }
 .page-intro-icon { display: flex; align-items: flex-start; gap: 14px; }
@@ -761,7 +756,6 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
   .page-intro h1 { font-size: 28px; }
 
   .account-create { display: none !important; }
-  .account-connect { display: inline-flex; }
 }
 
 @media (max-width: 560px) {
@@ -775,7 +769,6 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
   .brand-glyph { width: 28px; height: 28px; border-radius: 10px 10px 10px 3px; font-size: 17px; }
   .username-label, .header-account .fui-Avatar { display: none; }
   .header-account { min-width: 0; gap: 4px; }
-  .account-connect { min-height: 36px; padding-inline: 6px; font-size: 11px; }
   .coin-balance { max-width: 92px; overflow: hidden; white-space: nowrap; font-size: 10px; }
   .coin-balance small { display: none; }
   .header-account > .fui-Button { min-width: 44px; min-height: 44px; }
@@ -785,10 +778,6 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
   .primary-nav .fui-Tab__icon { display: none; }
 
   .page-main { padding-top: 10px; }
-  .guest-banner { margin-bottom: 8px; padding: 8px 10px; gap: 8px; }
-  .guest-banner > div { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
-  .guest-banner .fui-Text { font-size: 11px; }
-  .guest-banner .muted-copy { font-size: 10px; }
   .notice-card { margin-bottom: 8px; padding: 8px 10px; }
 
   .game-hero { display: none; }

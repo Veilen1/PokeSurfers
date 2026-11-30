@@ -46,24 +46,15 @@ npm run dev
 
 The Compose database binds only to `127.0.0.1:5433`; the frontend remains at `http://localhost:5173`.
 
-## Guest mode and frontend-only deploys
+## Accounts and backend requirement
 
-The app probes `GET /api/health` when it starts. If a PokeSurfers API answers with its JSON health payload, accounts, server-side progression and the global leaderboard are enabled. Otherwise the game opens directly in **guest mode**: no login, no backend, and everything the player earns is saved in `localStorage`.
+PokeSurfers requires an account. On boot the app calls `GET /api/auth/me`; a `401` opens the sign-in/create-account screen, and a network/gateway failure shows a retry screen. There is no guest mode, no local progression and no frontend-only deployment: the backend and PostgreSQL must be reachable.
 
-Guest mode keeps coins, XP and levels, unlocked partners, the selected form and the last 50 runs under `pokesurfers.guest.v1`. It uses the same catalog and reward rules as the API (both import them from the `shared` workspace), so progression feels identical.
+The server owns coins, XP, unlocks, selected forms, run history and the global leaderboard. The frontend only caches a small **pending-run queue** in `localStorage` when a save fails due to a session/gateway timeout; it is replayed per account and is not a playable offline mode.
 
 > **Full-stack deploy:** ver [`docs/DEPLOY.md`](docs/DEPLOY.md). El frontend de Vercel
 > expone `/api` con `api/proxy.ts` y reenvía a `BACKEND_URL`; el backend corre en
 > Render (recomendado) o en un segundo proyecto Vercel.
-
-Deploying only the frontend is supported:
-
-```sh
-npm run build
-# serve frontend/dist from any static host at the domain root
-```
-
-Set `VITE_API_BASE_URL` only when an API exists. Static hosts that answer unknown paths with `index.html` are detected correctly (the health check requires JSON), so the game falls back to guest mode instead of hanging on the login screen. The header's **Connect account** button re-runs the check and switches to the normal login flow when a server appears; guest progress stays in the browser and is not transferred to the account. Clearing site data resets guest progress, and guest scores are not part of the global rankings.
 
 ### Vercel
 
@@ -75,15 +66,15 @@ The repository ships a `vercel.json`, so the project builds from the repository 
    - install: `npm ci`
    - build: `npm run build --workspace=frontend`
    - output: `frontend/dist`
-4. Deploy. No environment variables are needed for guest mode.
+4. Set **`BACKEND_URL`** in the Vercel project (the backend base URL, without `/api`) and add the Vercel domain to the backend's `WEB_ORIGIN`. Deploy.
 
-`vercel.json` rewrites unknown paths to `index.html`, so `/market` or `/leaderboard` survive a reload, and caches `/assets` and `/game` separately. Vercel answers `/api/health` with the SPA page, so the game correctly boots as a guest. When an API is added later, set `VITE_API_BASE_URL` as a build-time variable in the Vercel project and add the Vercel domain to the API's `WEB_ORIGIN`.
+`vercel.json` rewrites unknown paths to `index.html`, so `/market` or `/leaderboard` survive a reload, and caches `/assets` and `/game` separately. Every `/api/*` call goes through `api/proxy.ts`; the backend must be running for login, runs and rankings.
 
 Use Node 22.12 or newer (Node 24 also works). With the CLI: `npx vercel --prod`.
 
 ## Mobile
 
-The layout is tuned for phones from 320 px up: the trail renders first, the hero and stat cards collapse away, the guest banner becomes a single strip, the start/pause card fits inside the canvas, and navigation, buttons and touch controls keep 44 px targets. The canvas switches to a taller 4:3 frame on phones so the road stays readable and swipes have more room before leaving the playfield.
+The layout is tuned for phones from 320 px up: the trail renders first, the hero and stat cards collapse away, the start/pause card fits inside the canvas, and navigation, buttons and touch controls keep 44 px targets. The canvas switches to a taller 4:3 frame on phones so the road stays readable and swipes have more room before leaving the playfield.
 
 On coarse pointers the 3D scene uses a lower quality tier: pixel ratio capped at 1.25×, no MSAA, smaller particle pools, a debounced resize, and rendering paused whenever a run is not active. Decorative CSS animations and hover-only effects are skipped, and the menu portraits repaint at the walk-cycle rate instead of every frame. Desktop keeps the original quality.
 

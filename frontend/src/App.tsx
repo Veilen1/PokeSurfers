@@ -24,7 +24,6 @@ import {
   type BrandVariants,
 } from '@fluentui/react-components'
 import {
-  ArrowLeftRegular,
   ArrowRightRegular,
   CheckmarkCircleRegular,
   CoinMultipleRegular,
@@ -36,10 +35,8 @@ import {
   SparkleRegular,
   TrophyRegular,
 } from '@fluentui/react-icons'
-import { api, liveClient, setApiClient } from './api'
+import { api } from './api'
 import { ApiRequestError, apiBaseUrl } from './api/client'
-import { detectBackend } from './api/detect'
-import { createGuestClient } from './guest/guestClient'
 import type { Credentials, Creature, LeaderboardEntry, PlayerProfile, RunResult, SubmitRunRequest } from '@trailkin/shared'
 import GameCanvas from './GameCanvas'
 import { drawSpriteFrame, loadCreatureSprite, spriteFrame, type CreatureSprite } from './creatureSprites'
@@ -84,7 +81,6 @@ if (donationLink && donationLink.protocol !== 'https:') {
 
 type Route = '/' | '/creatures' | '/market' | '/leaderboard' | '/login' | '/create-account'
 type LoadState = 'loading' | 'error' | 'empty' | 'data'
-type Connection = 'checking' | 'online' | 'guest'
 
 const uiAsset = (name: string) => `${import.meta.env.BASE_URL ?? '/'}game/ui/${name}.png`
 
@@ -270,7 +266,6 @@ function AccountPage({
         <Text className="account-foot">ORIGINAL WORLD · EARNED REWARDS ONLY</Text>
       </Card>
       <Card className="account-form-card">
-        <Button appearance="subtle" icon={<ArrowLeftRegular />} onClick={() => navigate('/')}>Back to the trail</Button>
         <div className="account-form-heading">
           <Text className="eyebrow">{isCreate ? 'YOUR NEXT ADVENTURE' : 'WELCOME BACK'}</Text>
           <h2>{isCreate ? 'Create your account' : 'Sign in to PokeSurfers'}</h2>
@@ -312,8 +307,8 @@ function App() {
   const [creatureState, setCreatureState] = useState<LoadState>('loading')
   const [leaderState, setLeaderState] = useState<LoadState>('loading')
   const [profileLoading, setProfileLoading] = useState(true)
-  const [connection, setConnection] = useState<Connection>('checking')
-  const [connecting, setConnecting] = useState(false)
+  const [serverError, setServerError] = useState(false)
+  const [bootAttempt, setBootAttempt] = useState(0)
   const [notice, setNotice] = useState('')
   const [busyKey, setBusyKey] = useState('')
   const [lastRun, setLastRun] = useState<RunReport | null>(null)
@@ -362,36 +357,42 @@ function App() {
 
   useEffect(() => {
     let active = true
+    // Accounts are mandatory now; drop any leftover guest progression.
+    try {
+      window.localStorage.removeItem('pokesurfers.guest.v1')
+    } catch {
+      // Storage can be unavailable in private browsing.
+    }
     void (async () => {
-      const online = await detectBackend()
-      if (!active) return
-      const client = online ? liveClient : createGuestClient()
-      setApiClient(client)
-      setConnection(online ? 'online' : 'guest')
-      const initialPath = window.location.pathname
-      if (!online && (initialPath === '/login' || initialPath === '/create-account')) {
-        goTo('/')
-        setNotice('Accounts need the PokeSurfers server. You are playing as a guest, and your progress is saved in this browser.')
-      }
-
-      const [profileResult, creaturesResult] = await Promise.allSettled([
-        client.getCurrentProfile(),
-        client.listCreatures(),
-      ])
-      if (!active) return
-
-      setProfile(profileResult.status === 'fulfilled' ? profileResult.value : null)
-      if (creaturesResult.status === 'fulfilled') {
-        const nextCreatures = creaturesResult.value
-        setCreatures(nextCreatures)
-        setCreatureState(nextCreatures.length === 0 ? 'empty' : 'data')
-      } else {
+      setProfileLoading(true)
+      setServerError(false)
+      try {
+        const nextProfile = await api.getCurrentProfile()
+        if (!active) return
+        setProfile(nextProfile)
+        if (!nextProfile) {
+          setProfileLoading(false)
+          return
+        }
+        const nextCreatures = await api.listCreatures().catch(() => null)
+        if (!active) return
+        if (nextCreatures) {
+          setCreatures(nextCreatures)
+          setCreatureState(nextCreatures.length === 0 ? 'empty' : 'data')
+        } else {
+          setCreatureState('error')
+        }
+        setProfileLoading(false)
+      } catch {
+        if (!active) return
+        setProfile(null)
         setCreatureState('error')
+        setServerError(true)
+        setProfileLoading(false)
       }
-      setProfileLoading(false)
     })()
     return () => { active = false }
-  }, [goTo])
+  }, [bootAttempt])
 
   useEffect(() => {
     if (route !== '/leaderboard' || !profile) return
@@ -402,18 +403,18 @@ function App() {
   // Keep a free-tier backend warm while the game is open, so a long run does
   // not reach the save endpoint after the server has been asleep.
   useEffect(() => {
-    if (connection !== 'online') return
+    if (!profile?.id) return
     const timer = window.setInterval(() => {
       void fetch(`${apiBaseUrl}/health`, { cache: 'no-store' }).catch(() => undefined)
     }, 4 * 60 * 1_000)
     return () => window.clearInterval(timer)
-  }, [connection])
+  }, [profile?.id])
 
   // Runs saved locally during a gateway/session outage are replayed once the
   // account is available. The queue is per profile, so switching accounts
   // cannot mix progress.
   useEffect(() => {
-    if (connection !== 'online' || !profile || syncingPendingRuns.current) return
+    if (!profile || syncingPendingRuns.current) return
     const pending = readPendingRuns(profile.id)
     if (pending.length === 0) return
     syncingPendingRuns.current = true
@@ -446,7 +447,7 @@ function App() {
         window.setTimeout(() => setPendingSyncTick((value) => value + 1), 20_000)
       }
     })()
-  }, [connection, profile, pendingSyncTick])
+  }, [profile, pendingSyncTick])
 
   const selectedCreature = useMemo(() => {
     if (creatures.length === 0) return undefined
@@ -459,8 +460,7 @@ function App() {
     : { xp: 0, level: 1 }
   const selectedForm = selectedCreature?.forms.find((form) => form.id === profile?.selectedFormId) ?? selectedCreature?.forms[0]
   const authRoute = route === '/login' || route === '/create-account'
-  // Guests have no account to sign in to, so auth URLs fall back to the trail.
-  const pageRoute: Route = connection === 'guest' && authRoute ? '/' : route
+  const pageRoute = route
 
   const handleProfile = (nextProfile: Profile) => {
     setProfile(nextProfile)
@@ -473,35 +473,6 @@ function App() {
     await api.logout()
     setProfile(null)
     goTo('/login')
-  }
-
-  const handleConnect = async () => {
-    if (connecting) return
-    setConnecting(true)
-    setNotice('')
-    try {
-      if (!(await detectBackend())) {
-        setNotice('No PokeSurfers server found. You are still playing as a guest.')
-        return
-      }
-      setApiClient(liveClient)
-      const next = await liveClient.getCurrentProfile()
-      setConnection('online')
-      setProfile(next)
-      setLastRun(null)
-      if (next) {
-        setNotice(`Connected as ${next.displayName}.`)
-        void refreshCreatures()
-      } else {
-        goTo('/login')
-      }
-    } catch (error) {
-      setApiClient(createGuestClient())
-      setConnection('guest')
-      setNotice(error instanceof Error ? error.message : 'Could not reach the PokeSurfers server.')
-    } finally {
-      setConnecting(false)
-    }
   }
 
   const handleSelectCreature = async (creature: Creature, formId: string) => {
@@ -580,7 +551,17 @@ function App() {
     return <FluentProvider theme={theme}><main className="boot-screen"><Spinner label="Preparing your trail…" /></main></FluentProvider>
   }
 
-  if (authRoute && connection !== 'guest') {
+  if (serverError) {
+    return (
+      <FluentProvider theme={theme}>
+        <main className="boot-screen">
+          <StatePanel state="error" onRetry={() => setBootAttempt((attempt) => attempt + 1)} label="PokeSurfers server" />
+        </main>
+      </FluentProvider>
+    )
+  }
+
+  if (authRoute) {
     return <FluentProvider theme={theme}><AccountPage initialRoute={route} onComplete={handleProfile} navigate={goTo} /></FluentProvider>
   }
 
@@ -595,7 +576,7 @@ function App() {
           <aside className="release-banner" role="status" aria-label="Nota de versión">
             <span className="release-version">v{APP_VERSION}</span>
             <span className="release-message">
-              <strong>La dificultad ha sido cambiada.</strong> La velocidad y los patrones ahora siguen escalando después de los 3.000 m.
+              <strong>La dificultad ha sido cambiada.</strong> La velocidad y los patrones escalan sin techo, y ahora necesitás una cuenta para jugar.
             </span>
             <button type="button" className="release-close" onClick={dismissReleaseBanner} aria-label="Cerrar aviso de versión">×</button>
           </aside>
@@ -610,16 +591,8 @@ function App() {
               <span className="coin-balance"><CoinMultipleRegular />{profile.coins} <small>coins</small></span>
               <Avatar name={profile.displayName} size={32} color="brand" />
               <span className="username-label">{profile.displayName}</span>
-              {connection === 'guest' ? (
-                <Button appearance="subtle" className="account-link account-connect" disabled={connecting} onClick={() => void handleConnect()}>
-                  {connecting ? 'Looking for server…' : 'Connect account'}
-                </Button>
-              ) : (
-                <>
-                  <Button appearance="subtle" className="account-link account-create" onClick={() => goTo('/create-account')}>Create account</Button>
-                  <Button appearance="subtle" icon={<SignOutRegular />} aria-label="Sign out" title="Sign out" onClick={() => void handleLogout()} />
-                </>
-              )}
+              <Button appearance="subtle" className="account-link account-create" onClick={() => goTo('/create-account')}>Create account</Button>
+              <Button appearance="subtle" icon={<SignOutRegular />} aria-label="Sign out" title="Sign out" onClick={() => void handleLogout()} />
             </div>
           </Toolbar>
         </header>
@@ -631,15 +604,6 @@ function App() {
         </nav>
 
         <main className="page-main">
-          {connection === 'guest' && (
-            <div className="guest-banner" role="status">
-              <img className="guest-ball" src={uiAsset('icon-pokeball')} alt="" />
-              <div>
-                <Text weight="semibold">Guest mode</Text>
-                <Text className="muted-copy">Progress and unlocks are saved in this browser.</Text>
-              </div>
-            </div>
-          )}
           {notice && <Card className="notice-card" role="status"><CheckmarkCircleRegular /><Text>{notice}</Text><Button appearance="subtle" onClick={() => setNotice('')}>Dismiss</Button></Card>}
 
           {pageRoute === '/' && selectedCreature && selectedForm && (
@@ -690,7 +654,6 @@ function App() {
               leaders={leaders}
               creatures={creatures}
               profile={profile}
-              guest={connection === 'guest'}
               onRetry={() => { setLeaderState('loading'); void refreshLeaders() }}
             />
           )}
@@ -876,13 +839,12 @@ function MarketPage({
 }
 
 function RankingsPage({
-  state, leaders, creatures, profile, guest, onRetry,
+  state, leaders, creatures, profile, onRetry,
 }: {
   state: LoadState
   leaders: Leader[]
   creatures: Creature[]
   profile: Profile
-  guest: boolean
   onRetry: () => void
 }) {
   return (
@@ -891,15 +853,13 @@ function RankingsPage({
         icon="icon-kings-rock"
         eyebrow="EVERY RUN LEAVES A MARK"
         title={<>The fastest <em>trails.</em></>}
-        description={guest
-          ? 'Your best runs are stored on this device. Connect the PokeSurfers server to join the global leaderboard.'
-          : 'See the runners who found their rhythm, and the Pokémon that carried them.'}
+        description="See the runners who found their rhythm, and the Pokémon that carried them."
       />
-      <div className="section-heading"><div><Text className="eyebrow">{guest ? 'SAVED IN THIS BROWSER' : 'GLOBAL STANDINGS'}</Text><h2>Leaderboard</h2></div><span className="section-hint">{guest ? 'Your personal best' : 'Best verified scores'}</span></div>
+      <div className="section-heading"><div><Text className="eyebrow">GLOBAL STANDINGS</Text><h2>Leaderboard</h2></div><span className="section-hint">Best verified scores</span></div>
       <StatePanel state={state} onRetry={onRetry} label="Rankings" />
       {state === 'data' && <Card className="leaderboard-card">
         <div className="table-scroll">
-          <Table aria-label={guest ? 'Guest personal best' : 'Global PokeSurfers leaderboard'}>
+          <Table aria-label="Global PokeSurfers leaderboard">
             <TableHeader><TableRow><TableHeaderCell>Rank</TableHeaderCell><TableHeaderCell>Runner</TableHeaderCell><TableHeaderCell>Best score</TableHeaderCell><TableHeaderCell>Creature form</TableHeaderCell></TableRow></TableHeader>
             <TableBody>{leaders.map((leader, index) => {
               const isYou = leader.player === profile.displayName
@@ -914,7 +874,7 @@ function RankingsPage({
           </Table>
         </div>
       </Card>}
-      <Card className="rankings-footnote"><img className="inline-sprite" src={uiAsset('icon-kings-rock')} alt="" /><Text>{guest ? 'Guest scores stay in this browser. Connect an account to compete globally.' : 'Scores are earned in-game. Keep running to move up the trail.'}</Text></Card>
+      <Card className="rankings-footnote"><img className="inline-sprite" src={uiAsset('icon-kings-rock')} alt="" /><Text>Scores are earned in-game. Keep running to move up the trail.</Text></Card>
     </section>
   )
 }

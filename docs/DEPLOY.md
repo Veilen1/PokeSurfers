@@ -30,8 +30,8 @@ dominios distintos.
 | `VITE_API_BASE_URL` | **no definir** en producción | El cliente usa `/api` (mismo origen). |
 | `VITE_DONATION_URL` | opcional | Solo HTTPS. |
 
-Si `BACKEND_URL` no está definida, el proxy responde 503 y el juego arranca en
-**modo invitado**; no se rompe la home.
+Si `BACKEND_URL` no está definida, el proxy responde 503 y la app muestra la
+pantalla de reintento; no hay modo invitado.
 
 ### Backend
 
@@ -68,8 +68,8 @@ adaptador serverless ni límites de función.
    redeployar.
 
 > El plan free de Render duerme el servicio. El primer request puede tardar ~30 s;
-> el frontend cae en modo invitado y el botón **Connect account** reintenta.
-> Para una demo siempre despierta, usar un plan pago o el backend en Vercel.
+> la app muestra la pantalla de reintento y no cae a invitado. Para una demo
+> siempre despierta, usar un plan pago o el backend en Vercel.
 
 ## Opción B: backend en Vercel (segundo proyecto)
 
@@ -99,7 +99,7 @@ Pasos:
 ## Verificación end-to-end
 
 1. `GET https://pokesurfers.vercel.app/api/health` → JSON `200`.
-2. En la app, el estado de conexión pasa a **online** (no invitado).
+2. En la app, sin sesión se muestra login (no hay modo invitado).
 3. Registro/login: la cookie `trailkin_session` queda en el dominio del frontend.
 4. Recargar: la sesión persiste.
 5. `GET https://pokesurfers.vercel.app/api/leaderboard` → responde el backend.
@@ -108,8 +108,8 @@ Pasos:
 
 - **503 API_NOT_CONFIGURED**: falta `BACKEND_URL` en Vercel.
 - **502 BAD_GATEWAY**: el backend no responde o la URL es incorrecta.
-- **Siempre invitado**: el backend no está despierto o `/api/health` no devuelve
-  JSON con `status` y `services`.
+- **Pantalla “PokeSurfers server couldn’t load”**: el backend está dormido o
+  inaccesible. La app no cae a invitado; usar “Try again”.
 - **Login no persiste**: revisar que el navegador esté entrando por `/api` del
   frontend (no directo al backend) y que el proxy reenvíe `set-cookie`.
 - **Respuestas 200 con cuerpo vacío**: el proxy pide `accept-encoding: identity`

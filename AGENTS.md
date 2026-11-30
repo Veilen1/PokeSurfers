@@ -1,8 +1,8 @@
 # AGENTS.md — PokeSurfers
 
 Juego fan-made de endless runner 3D en el navegador. Monorepo con frontend Vite,
-API Fastify y un paquete compartido. El modo invitado es de primera clase: si la
-API no responde, el juego debe seguir funcionando.
+API Fastify y un paquete compartido. La app exige una cuenta: el backend y la
+sesión son obligatorios; no hay modo invitado ni fallback offline.
 
 ## Stack
 
@@ -34,8 +34,9 @@ api/        proxy serverless del frontend (Vercel)
 
 - El frontend consume **`/api`** (mismo origen). En dev, Vite lo proxya a
   `http://localhost:3000`; en producción lo resuelve `api/proxy.ts`.
-- `detectBackend()` consulta `/api/health`. Si falla, se usa `guestClient` y el
-  progreso queda en `localStorage`.
+- La app exige sesión: si `getCurrentProfile()` devuelve `null`, muestra login;
+  si el backend no responde, muestra una pantalla de reintento. No hay cliente
+  invitado ni progreso local.
 - La sesión es una cookie firmada (`trailkin_session`), `httpOnly`, `SameSite=None`
   y `Secure` en producción.
 - Nunca llamar al backend directo desde el navegador en producción: rompe la
@@ -58,8 +59,8 @@ Ver `docs/DEPLOY.md`. Resumen:
 Usar la skill **`vercel-react-best-practices`** al tocar el frontend:
 
 - Evitar waterfalls: `Promise.all` para fetches independientes.
-- No bloquear el arranque por una llamada de red si se puede mostrar guest y
-  actualizar después.
+- No bloquear el arranque por una llamada de red: mostrar el spinner de sesión y,
+  si el backend falla, una pantalla de reintento (no hay modo invitado).
 - Derivar estado en render, no en efectos.
 - Memoizar solo trabajo costoso; no envolver primitivas.
 - No definir componentes dentro de componentes.
@@ -81,7 +82,8 @@ Antes de cerrar un cambio:
 1. `npm test` pasa.
 2. `npm run build` pasa.
 3. `npm run lint --workspace=frontend` pasa.
-4. El modo invitado sigue funcionando sin backend.
+4. Sin sesión se muestra login; con el backend caído, la pantalla de reintento
+   (no hay modo invitado).
 5. Login y `/api/health` funcionan contra el backend local o deployado.
 
 ## No hacer
