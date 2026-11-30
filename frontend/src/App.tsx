@@ -37,7 +37,7 @@ import {
   TrophyRegular,
 } from '@fluentui/react-icons'
 import { api, liveClient, setApiClient } from './api'
-import { ApiRequestError } from './api/client'
+import { ApiRequestError, apiBaseUrl } from './api/client'
 import { detectBackend } from './api/detect'
 import { createGuestClient } from './guest/guestClient'
 import type { Credentials, Creature, LeaderboardEntry, PlayerProfile, RunResult } from '@trailkin/shared'
@@ -396,6 +396,16 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [route, profile, refreshLeaders])
 
+  // Keep a free-tier backend warm while the game is open, so a long run does
+  // not reach the save endpoint after the server has been asleep.
+  useEffect(() => {
+    if (connection !== 'online') return
+    const timer = window.setInterval(() => {
+      void fetch(`${apiBaseUrl}/health`, { cache: 'no-store' }).catch(() => undefined)
+    }, 4 * 60 * 1_000)
+    return () => window.clearInterval(timer)
+  }, [connection])
+
   const selectedCreature = useMemo(() => {
     if (creatures.length === 0) return undefined
     return creatures.find((creature) => creature.id === profile?.selectedCreatureId)
@@ -485,14 +495,30 @@ function App() {
         ?? creatures.find((creature) => profile.unlockedCreatureIds.includes(creature.id))?.id
         ?? profile.selectedCreatureId
       const submit = () => api.submitRun({ ...result, creatureId })
-      const saved = await submit().catch(async (error) => {
-        // A session cookie created by the login response can take a moment to
-        // be visible to the next request. A 401 means the server did not store
-        // the run, so retrying once is safe and cannot duplicate rewards.
-        if (!(error instanceof ApiRequestError) || error.status !== 401) throw error
-        await new Promise((resolve) => window.setTimeout(resolve, 350))
-        return submit()
-      })
+      const submitWithRetry = async () => {
+        const gatewayDelays = [400, 1_000, 2_500, 5_000]
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            return await submit()
+          } catch (error) {
+            const status = error instanceof ApiRequestError ? error.status : 0
+            // A just-created session cookie can 401 once; the server stored
+            // nothing, so retrying cannot duplicate rewards.
+            if (status === 401 && attempt === 0) {
+              await new Promise((resolve) => window.setTimeout(resolve, 400))
+              continue
+            }
+            // A Render cold start or deploy shows up as 502/503 before the
+            // request reaches the API; retry through the gateway window.
+            if ((status === 502 || status === 503) && attempt < gatewayDelays.length) {
+              await new Promise((resolve) => window.setTimeout(resolve, gatewayDelays[attempt]))
+              continue
+            }
+            throw error
+          }
+        }
+      }
+      const saved = await submitWithRetry()
       setLastRun(saved.run)
       setProfile(saved.profile)
       setNotice(`Trail saved · +${saved.run.coinsEarned} coins · +${saved.run.xpEarned} XP`)
