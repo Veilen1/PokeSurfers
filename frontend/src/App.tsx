@@ -318,6 +318,7 @@ function App() {
   const [busyKey, setBusyKey] = useState('')
   const [lastRun, setLastRun] = useState<RunReport | null>(null)
   const syncingPendingRuns = useRef(false)
+  const [pendingSyncTick, setPendingSyncTick] = useState(0)
   const [showReleaseBanner, setShowReleaseBanner] = useState(() => {
     try {
       return window.localStorage.getItem(RELEASE_BANNER_KEY) !== '1'
@@ -441,8 +442,11 @@ function App() {
           : `Synced ${synced} pending run(s).`)
       }
       syncingPendingRuns.current = false
+      if (remaining.length > 0) {
+        window.setTimeout(() => setPendingSyncTick((value) => value + 1), 20_000)
+      }
     })()
-  }, [connection, profile])
+  }, [connection, profile, pendingSyncTick])
 
   const selectedCreature = useMemo(() => {
     if (creatures.length === 0) return undefined
